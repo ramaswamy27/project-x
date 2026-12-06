@@ -1,0 +1,17 @@
+---
+# vars file for kvm_vm_dep
+libvirt_networks:
+  - net_name: "mgmt-181"
+    bridge: "virbr-mgmt-181"
+    gw_ip: "10.0.181.1"
+    netmask: "255.255.255.0"
+    dhcp_start: "10.0.181.101"
+    dhcp_end: "10.0.181.200"
+
+  - net_name: "stor-188"
+    bridge: "virbr-stor-188"
+    gw_ip: "10.0.188.1"
+    netmask: "255.255.255.0"
+    dhcp_start: "10.0.188.101"
+    dhcp_end: "10.0.188.200"
+

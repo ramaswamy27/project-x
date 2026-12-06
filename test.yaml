@@ -1,0 +1,6 @@
+---
+- name: Run base deployment
+  community.libvirt.virt_net:
+    name: test-1
+    command: modify
+    xml: 

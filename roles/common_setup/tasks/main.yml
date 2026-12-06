@@ -1,0 +1,93 @@
+---
+# tasks file for common_setup
+
+- name: Gather minimal facts
+  ansible.builtin.setup:
+    gather_subset:
+      - '!all'
+      - '!min'
+      - distribution
+
+
+- name: set hostname from inventory
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname_short }}.{{ domain_name }}"
+
+
+- name: Ensure Ubuntu universe repo is enabled.
+  ansible.builtin.apt_repository:
+    repo: "deb http://archive.ubuntu.com/ubuntu/ {{ ansible_distribution_release }} universe"
+    state: present
+
+
+- name: Install base-os debs.
+  ansible.builtin.apt:
+    name:
+      - yq
+      - git
+      - strace
+      - isc-dhcp-client
+    state: present
+
+
+- name: Create a privileged user
+  ansible.builtin.user:
+    name: "{{ admin_user |default ('rama') }}"
+    system: true
+    create_home: true
+    shell: /bin/bash
+
+
+- name: Remove unwanted debs
+  ansible.builtin.apt:
+    name:
+      - apport
+      - eject
+      - fwupd
+      - lxd-agent-loader
+      - lxd-installer  
+      - mdadm
+      - open-iscsi
+      - sysstat
+      - sosreport
+      - tpm-udev
+      - ubuntu-pro-client
+      - unattended-upgrades
+      - update-manager-core
+    state: absent
+    purge: true
+    autoremove: true
+
+
+- name: Stop and disable systemd services.
+  ansible.builtin.systemd:
+    name: "{{ service_name }}"
+    state: stopped
+    enabled: false
+  loop:
+    - apparmor
+    - keyboard-setup
+    - lvm2-monitor
+    - snapd.apparmor
+    - snapd.autoimport
+    - snapd.core-fixup
+    - snapd.recovery-chooser-trigger
+    - snapd.seeded
+    - snapd
+    - snapd.system-shutdown
+    - vgauth
+    - secureboot-db
+    - systemd-pstore
+    - blk-availability
+    - console-setup
+    - pollinate
+    - cloud-init-local
+    - cloud-init
+    - cloud-config
+    - cloud-final
+    - e2scrub_reap
+    - ufw
+    - rsyslog
+  loop_control: 
+    loop_var: service_name
+    label: "Service: {{ service_name }}"

@@ -1,0 +1,69 @@
+---
+# tasks file for docker-ce
+
+- name: Create the local repo file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/roles/kvm_vm_dep/files/local-repo.sources"
+    dest: /etc/apt/sources.list.d/local-repo.sources
+    mode: '0644'
+    owner: root
+    group: root
+
+- name: Generate Packages and Packages.gz in /windows/debs on controller
+  ansible.builtin.shell: |
+    set -o pipefail
+    OLD_HASH=$(sha256 Packages.gz 2> /dev/null |awk '{print $1}')
+    dpkg-scanpackages -m . /dev/null | tee Packages | gzip -9c > Packages.gz
+    NEW_HASH=$(sha256 Packages.gz |awk '{print $1}')
+    [ "$OLD_HASH" != "$NEW_HASH" ] && echo "Index_Updated" || true
+  args:
+    chdir: /windows/debs
+    executable: /bin/bash
+  delegate_to: localhost
+  run_once: true
+  become: true
+  register: scan_cmd
+  changed_when: "'Index_Updated' in scan_cmd.stdout"
+
+
+- name: Check if port 8585 is already listening on controller
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 8585
+    timeout: 2
+  delegate_to: localhost
+  run_once: true
+  become: false
+  ignore_errors: true
+  register: port_check
+
+
+- name: Start background HTTP server serving /windows/debs on port 8585
+  ansible.builtin.shell: "setsid python3 -m http.server 8585 --directory /windows/debs </dev/null >/tmp/http_repo.log 2>&1 &"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  when: port_check.failed
+
+
+- name: Update apt cache strictly from local-repo.sources
+  ansible.builtin.command: >
+    apt-get update
+    -o Dir::Etc::sourcelist="sources.list.d/local-repo.sources"
+    -o Dir::Etc::sourceparts="-"
+    -o Acquire::http::Pipeline-Depth="0"
+  changed_when: false
+
+
+- name: Install Docker-ce packages from local-repo.sources
+  ansible.builtin.command: >
+    apt-get install -y
+    -o Dir::Etc::sourcelist="sources.list.d/local-repo.sources"
+    -o Dir::Etc::sourceparts="-"
+    -o Acquire::http::Pipeline-Depth="0"
+    -o Acquire::http::Timeout="10"
+    docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  register: apt_install
+  changed_when: "'0 newly installed' not in apt_install.stdout"

@@ -1,0 +1,33 @@
+---
+- name: Configure libvirt networks on Ansible controller
+  delegate_to: localhost
+  run_once: true
+  block:
+    - name: Stop and undefine default network
+      community.libvirt.virt_net:
+        name: default
+        state: absent
+
+    - name: Debug the Jinja variable resolving
+      ansible.builtin.debug:
+        msg: "{{ lookup('template', 'libvirt-network.xml.j2') }}"
+      loop: "{{ libvirt_networks }}"
+
+    - name: Define the new custom network
+      community.libvirt.virt_net:
+        command: define
+        name: "{{ item.net_name }}"
+        xml: "{{ lookup('template', 'libvirt-network.xml.j2') }}"
+      loop: "{{ libvirt_networks }}"
+
+    - name: Start and autostart new custom network
+      community.libvirt.virt_net:
+        name: "{{ item.net_name }}"
+        state: active
+      loop: "{{ libvirt_networks }}"
+
+    - name: Enable autostart on custom networks
+      community.libvirt.virt_net:
+        name: "{{ item.net_name }}"
+        autostart: true
+      loop: "{{ libvirt_networks }}"

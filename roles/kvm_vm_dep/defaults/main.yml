@@ -1,0 +1,4 @@
+---
+# defaults file for kvm_vm_dep
+
+user_hacluster: hacluster

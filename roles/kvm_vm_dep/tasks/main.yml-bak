@@ -1,0 +1,94 @@
+---
+# tasks file for kvm_vm_dep
+
+- name: Create the repo dir
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/
+    owner: root
+    group: root
+    mode: '0755'
+    state: directory
+
+
+- name: Create local-repo.sources for pcs + corosync debs
+  ansible.builtin.copy:
+    src: local-repo.sources
+    dest: /etc/apt/sources.list.d/local-repo.sources
+    owner: root
+    group: root
+    mode: '0644'
+
+
+- name: Generate Packages and Packages.gz in /windows/debs on controller
+  ansible.builtin.shell: |
+    set -o pipefail
+    OLD_HASH=$(sha256 Packages.gz 2> /dev/null |awk '{print $1}')
+    dpkg-scanpackages -m . /dev/null | tee Packages | gzip -9c > Packages.gz
+    NEW_HASH=$(sha256 Packages.gz |awk '{print $1}')
+    [ "$OLD_HASH" != "$NEW_HASH" ] && echo "Index_Updated" || true
+  args:
+    chdir: /windows/debs
+    executable: /bin/bash
+  delegate_to: localhost
+  run_once: true
+  become: true
+  register: scan_cmd
+  changed_when: "'Index_Updated' in scan_cmd.stdout"
+
+
+- name: Check if port 8585 is already listening on controller
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 8585
+    timeout: 2
+  delegate_to: localhost
+  run_once: true
+  become: false
+  ignore_errors: true
+  register: port_check
+
+
+- name: Start background HTTP server serving /windows/debs on port 8585
+  ansible.builtin.shell: "setsid python3 -m http.server 8585 --directory /windows/debs </dev/null >/tmp/http_repo.log 2>&1 &"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  when: port_check.failed
+  
+
+- name: Update apt cache strictly from local-repo.sources
+  ansible.builtin.command: >
+    apt-get update
+    -o Dir::Etc::sourcelist="sources.list.d/local-repo.sources"
+    -o Dir::Etc::sourceparts="-"
+    -o Acquire::http::Pipeline-Depth="0"
+  changed_when: false
+
+  
+- name: Install HA cluster packages from local-repo.sources
+  ansible.builtin.command: >
+    apt-get install -y
+    -o Dir::Etc::sourcelist="sources.list.d/local-repo.sources"
+    -o Dir::Etc::sourceparts="-"
+    -o Acquire::http::Pipeline-Depth="0"
+    -o Acquire::http::Timeout="10"
+    pacemaker pcs corosync resource-agents-base resource-agents-extra fence-agents-base fence-agents-extra pacemaker-cli-utils
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  register: apt_install
+  changed_when: "'0 newly installed' not in apt_install.stdout"
+
+
+- name: set password for hacluster user
+  ansible.builtin.user:
+    name: hacluster
+    password: "{{ 'ha' | password_hash('sha512', 'mysecretsalt') }}"
+
+
+- name: Enable and start pcsd service.
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - pcsd

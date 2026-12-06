@@ -1,0 +1,4 @@
+---
+# defaults file for common_setup
+
+domain_name: lab.local

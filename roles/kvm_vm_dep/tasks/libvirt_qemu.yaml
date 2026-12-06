@@ -1,0 +1,20 @@
+---
+- name: Update repo cache
+  ansible.builtin.command: >
+    apt-get update
+    -o Acquire::ForceIPv4="true"
+    -o Acquire::Languages="none"
+    -o Acquire::GzipIndexes="true"
+  changed_when: false
+
+- name: Install libvirt + qemu
+  ansible.builtin.apt:
+    state: present
+    name:
+      - qemu-kvm
+      - libvirt-daemon-system
+      - libvirt-clients
+      - virtinst
+      - bridge-utils
+      - python3-lxml
+      - nfs-common

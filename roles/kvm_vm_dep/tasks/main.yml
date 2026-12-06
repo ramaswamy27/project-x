@@ -1,0 +1,9 @@
+---
+- name: Install libvrt + qemu stack
+  ansible.builtin.import_tasks: libvirt_qemu.yaml
+
+#- name: Configuring network
+#  ansible.builtin.import_tasks: config_libvirt.yaml
+
+- name: Setup pcs + corosync
+  ansible.builtin.import_tasks: pcs_corosync.yaml

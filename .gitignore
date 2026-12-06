@@ -1,0 +1,4 @@
+*.retry
+*.swp
+.vault_pass*
+__pycache__/
